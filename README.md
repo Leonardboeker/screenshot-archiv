@@ -1,6 +1,42 @@
-# Screenshot Archiv
+<div align="center">
 
-A Claude-powered pipeline that analyzes thousands of iPhone screenshots, categorizes them automatically, deduplicates entries, and presents everything in a searchable local web app with genre filters, checklists, and statistics.
+![Screenshot Archiv banner](./banner.png)
+
+# 📸 Screenshot Archiv
+
+**Turn 3,000 iPhone screenshots into a searchable, categorized, deduplicated local web app — fully Claude-powered, ~3-6 hours of background runtime, no cloud upload.**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Claude](https://img.shields.io/badge/Powered_by-Claude-D97757?logo=anthropic&logoColor=white)](https://claude.ai/code)
+[![PowerShell](https://img.shields.io/badge/PowerShell-5391FE?logo=powershell&logoColor=white)](https://learn.microsoft.com/powershell/)
+[![Output: HTML](https://img.shields.io/badge/Output-Single--file_HTML-E34F26?logo=html5&logoColor=white)](#step-5--build-the-web-app)
+
+</div>
+
+You've got thousands of iPhone screenshots taking up space — film recommendations, restaurants you wanted to try, song snippets from a friend's playlist, books from a podcast, place pins from an Insta story. Searching through them in Photos is hopeless. This repo is the recipe for turning the whole pile into a clean single-page web app with search, genre filters, checklists ("watched", "heard", "bought"), per-entry deep links (IMDb, Spotify, Google Maps, Goodreads, Amazon), and a stats modal with category breakdowns.
+
+The pipeline is **prompt + scripts, not an installable tool.** All the code lives in this README as PowerShell snippets you copy-paste. The heavy lifting is done by Claude Code agents running in parallel batches — categorize 20 images at a time, write a flat per-batch result file, compile + dedupe into one JSON, embed into a self-contained `index.html`.
+
+> **Why no installable CLI?** Because the whole point is the agents do the analysis, and the only "code" needed is plumbing. This README is the tool. Fork it, point the paths at your screenshots folder, follow the five steps. Done.
+
+---
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Requirements](#requirements)
+- [Folder structure](#folder-structure)
+- [Step 1 — Generate the master file list](#step-1--generate-the-master-file-list)
+- [Step 2 — Split into 20-image micro-batches](#step-2--split-into-20-image-micro-batches)
+- [Step 3 — Launch agents in parallel](#step-3--launch-agents-in-parallel)
+- [Step 4 — Compile raw results into `data.json`](#step-4--compile-raw-results-into-datajson)
+- [Step 5 — Build the web app](#step-5--build-the-web-app)
+- [Output categories & links](#output-categories--links)
+- [Web app features](#web-app-features)
+- [Key technical notes](#key-technical-notes)
+- [Results from a real run](#results-from-a-real-run)
+- [Reproducing this for your own screenshots](#reproducing-this-for-your-own-screenshots)
+- [License](#license)
 
 ---
 
@@ -58,7 +94,7 @@ Get-ChildItem ".\iCloud Fotos" -File -Include "*.PNG","*.JPEG","*.jpg" `
 
 ## Step 2 — Split into 20-image micro-batches
 
-**Important:** iPhone screenshots are 1179×2556px — Claude's image API has a ~2000px limit per dimension. Use batches of **maximum 20 images** per agent call.
+**Important:** iPhone screenshots are 1179×2556 px — Claude's image API has a ~2000 px limit per dimension. Use batches of **maximum 20 images** per agent call.
 
 ```powershell
 $files = Get-Content "all_files.txt"
@@ -114,7 +150,7 @@ $missing = 0..159 | Where-Object { $_ -notin $files }
 
 ---
 
-## Step 4 — Compile raw results into data.json
+## Step 4 — Compile raw results into `data.json`
 
 ```powershell
 $listsDir = ".\iCloud Fotos\lists"
@@ -159,9 +195,7 @@ Write-Host "Entries: $($entries.Count)"
 
 ## Step 5 — Build the web app
 
-The web app is built from two static HTML template files (`_part1.html`, `_part2.html`) with the JSON data embedded between them. This avoids CORS issues with local file:// loading.
-
-Run the build script:
+The web app is built from two static HTML template files (`_part1.html`, `_part2.html`) with the JSON data embedded between them. This avoids CORS issues with local `file://` loading.
 
 ```powershell
 $listsDir = ".\iCloud Fotos\lists"
@@ -193,9 +227,9 @@ Open `index.html` directly in any browser — no server needed.
 ## Web app features
 
 - **Search** — full-text across all fields
-- **Genre chips** — keyword-based auto-tagging per category (e.g. Hip-Hop/Rap, Electronic, Horror, Action, Dokumentation, Kleidung, Elektronik, ...)
+- **Genre chips** — keyword-based auto-tagging per category (e.g. Hip-Hop/Rap, Electronic, Horror, Action, Dokumentation, Kleidung, Elektronik, …)
 - **Country / City filter** — appears when viewing Places; city list updates based on selected country
-- **Checklist** — checkbox per entry, stored in localStorage; filter by Alle / Noch nicht / Erledigt
+- **Checklist** — checkbox per entry, stored in `localStorage`; filter by Alle / Noch nicht / Erledigt
 - **Statistics modal** — 6 donut charts: category distribution, completed items, music genres, film genres, product types, place types
 - **Sortable columns** — click any column header
 
@@ -203,15 +237,19 @@ Open `index.html` directly in any browser — no server needed.
 
 ## Key technical notes
 
-- **20 images per agent** — hard limit due to iPhone screenshot resolution (1179×2556px)
-- **Restrict agents to Read/Write only** — always include the `⚠️ STRICT RESTRICTION` header; otherwise agents may attempt to use computer-use tools which causes chaos
-- **PowerShell here-strings** — use `@'...'@` (single-quoted) for HTML templates containing JS backticks and `${}` — double-quoted here-strings expand these as PowerShell variables and silently break the JavaScript
-- **`</` escaping** — replace `</` with `<\/` in embedded JSON to prevent premature `</script>` tag closing
-- **iCloud Fotos path** — on Windows, PowerShell `Get-ChildItem` may not see iCloud folder contents; use Claude's `Read`/`Glob` tools instead to access files
+These cost time the first time around. Skim them once.
+
+- **20 images per agent — hard limit.** iPhone screenshots are 1179×2556 px; Claude's image API has a ~2000 px per-dimension limit. Trying 25+ silently truncates results.
+- **Restrict agents to Read/Write only.** Always include the `⚠️ STRICT RESTRICTION` header in the prompt — otherwise agents may attempt computer-use tools and cause chaos. Cost a full re-run the first time.
+- **PowerShell here-strings: use `@'...'@` (single-quoted) for HTML/JS templates.** Double-quoted here-strings expand JS backticks and `${}` as PowerShell variables and silently break the embedded JavaScript. Single-quoted is literal.
+- **Escape `</` in embedded JSON.** Replace `</` with `<\/` before injecting into the HTML, or any field containing `</` will prematurely close the inline `<script>` tag.
+- **iCloud Fotos path on Windows.** PowerShell `Get-ChildItem` sometimes can't see iCloud folder contents (Windows On-Demand-File quirk). Workaround: use Claude's `Read` / `Glob` tools instead — they reliably access the files.
 
 ---
 
-## Results (3189 screenshots processed)
+## Results from a real run
+
+3,189 screenshots processed in one go:
 
 | Category | Unique entries |
 |---|---|
@@ -222,21 +260,28 @@ Open `index.html` directly in any browser — no server needed.
 | Events | 85 |
 | Books | 29 |
 | Products | 356 |
-| Miscellaneous | 1036 |
-| **Total** | **2102** |
+| Miscellaneous | 1,036 |
+| **Total** | **2,102** |
 
-135 duplicates removed from 2237 raw entries.
+135 duplicates removed from 2,237 raw entries.
 
 ---
 
-## Reproducing this
+## Reproducing this for your own screenshots
 
 1. Point `all_files.txt` generation at your own screenshots folder
 2. Adjust batch count based on your image count (`total_images / 20`, rounded up)
 3. Update all paths in the agent prompt template
 4. Run Steps 2–5 above
-5. The `_part1.html` and `_part2.html` templates (genre rules, JS logic, CSS) can be reused as-is — only `data.json` changes per user
+
+The `_part1.html` and `_part2.html` templates (genre rules, JS logic, CSS) can be reused as-is — only `data.json` changes per user.
 
 ---
 
-*Built with Claude Code · May 2026*
+## License
+
+[MIT](./LICENSE) — fork it, point it at your own screenshots, change the category names to whatever you actually photograph. Drop a note in an issue if you build a meaningfully different variant.
+
+---
+
+*Built with [Claude Code](https://claude.com/claude-code) · May 2026*
